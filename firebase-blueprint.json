@@ -1,0 +1,445 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Private user profile for an authenticated UsTwo partner (no mandatory email/phone).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "avatarId": { "type": "string", "enum": ["rose-pebble", "pearl-moon", "burgundy-glass", "ivory-arch", "blush-aura", "obsidian-halo"] },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "soundEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "drawingAlertsEnabled": { "type": "boolean" },
+        "loveYouAlertsEnabled": { "type": "boolean" },
+        "missYouAlertsEnabled": { "type": "boolean" },
+        "hapticsEnabled": { "type": "boolean" },
+        "widgetShowPreviewOnLock": { "type": "boolean" },
+        "widgetShowPartnerNameOnLock": { "type": "boolean" },
+        "dailyTaskRemindersEnabled": { "type": "boolean" },
+        "dailyTaskReminderTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "relationshipId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "avatarId", "theme", "soundEnabled", "notificationsEnabled", "drawingAlertsEnabled", "createdAt", "updatedAt"]
+    },
+    "NotificationPrefs": {
+      "title": "NotificationPrefs",
+      "description": "Private FCM token metadata and notification toggles for a single user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "drawingUpdates": { "type": "boolean" },
+        "gameInvites": { "type": "boolean" },
+        "dailyQuestion": { "type": "boolean" },
+        "loveYouAlerts": { "type": "boolean" },
+        "missYouAlerts": { "type": "boolean" },
+        "notificationSound": { "type": "boolean" },
+        "hapticsEnabled": { "type": "boolean" },
+        "widgetShowPreviewOnLock": { "type": "boolean" },
+        "widgetShowPartnerNameOnLock": { "type": "boolean" },
+        "dailyTaskReminders": { "type": "boolean" },
+        "dailyTaskReminderTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "drawingUpdates", "gameInvites", "dailyQuestion", "updatedAt"]
+    },
+    "Relationship": {
+      "title": "Relationship",
+      "description": "Private space strictly bounded to exactly two authorised partners.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCount": { "type": "number" },
+        "paired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdBy", "memberCount", "paired", "createdAt", "updatedAt"]
+    },
+    "RelationshipMember": {
+      "title": "RelationshipMember",
+      "description": "Membership record inside a relationship subcollection (max 2 partners enforced by Cloud Functions and rules).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["creator", "partner"] },
+        "confirmed": { "type": "boolean" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "avatarId": { "type": "string", "maxLength": 32 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "confirmed", "displayName", "avatarId", "joinedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Server-managed single-use hashed invitation token (client cannot read hashes or mutate directly).",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "tokenHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "used": { "type": "boolean" },
+        "revoked": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "codeHash", "tokenHash", "createdBy", "used", "revoked", "expiresAt", "createdAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Authoritative multiplayer game session state managed by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "state": { "type": "string", "enum": ["waiting", "ready", "starting", "playing", "revealing", "completed", "paused", "reconnecting"] },
+        "totalRounds": { "type": "number" },
+        "currentRoundIndex": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "code", "gameId", "hostId", "state", "totalRounds", "currentRoundIndex", "createdAt", "updatedAt"]
+    },
+    "GameRound": {
+      "title": "GameRound",
+      "description": "Single round document inside a game session.",
+      "type": "object",
+      "properties": {
+        "roundIndex": { "type": "number" },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "revealed": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roundIndex", "prompt", "revealed", "startedAt"]
+    },
+    "GameAnswer": {
+      "title": "GameAnswer",
+      "description": "Confidential player answer readable only by author until round.revealed is true.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "maxLength": 1500 },
+        "choice": { "type": "string", "maxLength": 200 },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "submittedAt"]
+    },
+    "CustomQuestion": {
+      "title": "CustomQuestion",
+      "description": "Couple-authored custom prompt scoped to a private relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "prompt": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "gameId", "prompt", "createdAt"]
+    },
+    "FavouriteEntry": {
+      "title": "FavouriteEntry",
+      "description": "Favourite game or question marker scoped to a private relationship.",
+      "type": "object",
+      "properties": {
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetId", "addedBy", "createdAt"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Saved memory, confession, appreciation, or challenge record (optional E2EE ciphertext).",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["answer", "confession", "drawing", "question", "appreciation", "challenge", "bucket", "note"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "storagePath": { "type": "string", "maxLength": 256 },
+        "favourite": { "type": "boolean" },
+        "encrypted": { "type": "boolean" },
+        "iv": { "type": "string", "maxLength": 128 },
+        "salt": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "type", "title", "content", "favourite", "encrypted", "createdAt"]
+    },
+    "BucketListItem": {
+      "title": "BucketListItem",
+      "description": "Shared bucket-list goal inside a relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 320 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "title", "description", "completed", "createdAt", "updatedAt"]
+    },
+    "SavedDrawing": {
+      "title": "SavedDrawing",
+      "description": "Metadata pointer to a saved Our Little Space canvas snapshot stored in Cloud Storage.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "strokeCount": { "type": "number" },
+        "snapshotVersion": { "type": "number" },
+        "favourite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "title", "storagePath", "strokeCount", "snapshotVersion", "favourite", "createdAt"]
+    },
+    "PrivateNote": {
+      "title": "PrivateNote",
+      "description": "Shared note or E2EE ciphertext between two partners.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "reaction": { "type": "string", "maxLength": 16 },
+        "favourite": { "type": "boolean" },
+        "encrypted": { "type": "boolean" },
+        "iv": { "type": "string", "maxLength": 128 },
+        "salt": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "text", "favourite", "encrypted", "createdAt"]
+    },
+    "QuestionBankItem": {
+      "title": "QuestionBankItem",
+      "description": "Read-only curated game prompt bank.",
+      "type": "object",
+      "properties": {
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 40 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 300 }
+      },
+      "required": ["gameId", "prompt"]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Server-recorded Love You / Miss You quick action event scoped to a private relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "kind": { "type": "string", "enum": ["love_you", "miss_you"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "senderId", "senderName", "kind", "title", "message", "createdAt"]
+    },
+    "DailyTask": {
+      "title": "DailyTask",
+      "description": "Curated daily relationship task template assigned for a specific date.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 72 },
+        "prompt": { "type": "string", "minLength": 4, "maxLength": 260 },
+        "category": { "type": "string", "enum": ["communication", "trust", "appreciation", "romance", "fun", "memories", "future"] },
+        "mode": { "type": "string", "enum": ["individual", "shared"] },
+        "estimatedMinutes": { "type": "number" },
+        "optionalSensitive": { "type": "boolean" }
+      },
+      "required": ["title", "prompt", "category", "mode"]
+    },
+    "CustomTask": {
+      "title": "CustomTask",
+      "description": "Partner-authored relationship-building activity scoped to one relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 72 },
+        "prompt": { "type": "string", "minLength": 4, "maxLength": 260 },
+        "category": { "type": "string", "enum": ["communication", "trust", "appreciation", "romance", "fun", "memories", "future"] },
+        "mode": { "type": "string", "enum": ["individual", "shared"] },
+        "estimatedMinutes": { "type": "number" },
+        "optionalSensitive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "authorId", "title", "prompt", "category", "mode", "createdAt"]
+    },
+    "TaskCompletion": {
+      "title": "TaskCompletion",
+      "description": "Validated individual or shared daily task completion record (supports gentle skip).",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "note": { "type": "string", "maxLength": 800 },
+        "skipped": { "type": "boolean" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "taskId", "dateKey", "userId", "skipped", "completedAt"]
+    },
+    "DailyProgress": {
+      "title": "DailyProgress",
+      "description": "Server-computed daily completion summary for a relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "completedCount": { "type": "number" },
+        "totalCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "dateKey", "completedCount", "totalCount", "updatedAt"]
+    },
+    "StreakRecord": {
+      "title": "StreakRecord",
+      "description": "Server-managed relationship streak and milestone tracker.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "currentStreak": { "type": "number" },
+        "longestStreak": { "type": "number" },
+        "totalCompleted": { "type": "number" },
+        "lastCompletedDate": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "currentStreak", "longestStreak", "totalCompleted", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Server-dispatched notification log item scoped to a relationship.",
+      "type": "object",
+      "properties": {
+        "relationshipId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["relationshipId", "recipientId", "kind", "title", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Private profile document accessible only to the owning user."
+    },
+    "/users/{uid}/private/{prefId}": {
+      "schema": { "$ref": "#/entities/NotificationPrefs" },
+      "description": "Private notification preferences and FCM settings isolated from other users."
+    },
+    "/relationships/{relationshipId}": {
+      "schema": { "$ref": "#/entities/Relationship" },
+      "description": "Private two-partner relationship root document; membership created/validated via Cloud Functions."
+    },
+    "/relationships/{relationshipId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/RelationshipMember" },
+      "description": "Subcollection capped at strictly 2 partner documents."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Hashed single-use invitations; strictly server-managed via Cloud Functions."
+    },
+    "/questionBank/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionBankItem" },
+      "description": "Curated read-only question bank for all 20 games."
+    },
+    "/relationships/{relationshipId}/gameSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Live multiplayer game session metadata and history."
+    },
+    "/relationships/{relationshipId}/gameSessions/{sessionId}/rounds/{roundId}": {
+      "schema": { "$ref": "#/entities/GameRound" },
+      "description": "Round documents holding prompt and reveal status."
+    },
+    "/relationships/{relationshipId}/gameSessions/{sessionId}/rounds/{roundId}/answers/{answerUid}": {
+      "schema": { "$ref": "#/entities/GameAnswer" },
+      "description": "Confidential answers gated until parent round.revealed is true."
+    },
+    "/relationships/{relationshipId}/customQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/CustomQuestion" },
+      "description": "Custom questions authored by either partner."
+    },
+    "/relationships/{relationshipId}/favouriteGames/{gameId}": {
+      "schema": { "$ref": "#/entities/FavouriteEntry" },
+      "description": "Favourite games for the relationship."
+    },
+    "/relationships/{relationshipId}/favouriteQuestions/{questionId}": {
+      "schema": { "$ref": "#/entities/FavouriteEntry" },
+      "description": "Favourite questions for the relationship."
+    },
+    "/relationships/{relationshipId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Saved memories and optional client-encrypted confessions."
+    },
+    "/relationships/{relationshipId}/bucketList/{itemId}": {
+      "schema": { "$ref": "#/entities/BucketListItem" },
+      "description": "Shared bucket-list items."
+    },
+    "/relationships/{relationshipId}/drawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/SavedDrawing" },
+      "description": "Saved drawing metadata pointing to Cloud Storage PNG snapshots."
+    },
+    "/relationships/{relationshipId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PrivateNote" },
+      "description": "Shared notes and optional client-encrypted notes."
+    },
+    "/relationships/{relationshipId}/activityEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Read-only for relationship members; written strictly by the sendQuickAction Cloud Function."
+    },
+    "/dailyTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/DailyTask" },
+      "description": "Read-only curated daily relationship tasks across 7 categories."
+    },
+    "/relationships/{relationshipId}/customTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CustomTask" },
+      "description": "Partner-authored custom daily connection tasks."
+    },
+    "/relationships/{relationshipId}/taskCompletions/{completionId}": {
+      "schema": { "$ref": "#/entities/TaskCompletion" },
+      "description": "Daily task completion and gentle skip records validated server-side or per-member rules."
+    },
+    "/relationships/{relationshipId}/dailyProgress/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyProgress" },
+      "description": "Read-only for members; computed authoritatively by Cloud Functions."
+    },
+    "/relationships/{relationshipId}/streaks/{streakId}": {
+      "schema": { "$ref": "#/entities/StreakRecord" },
+      "description": "Read-only for members; updated authoritatively by Cloud Functions."
+    },
+    "/relationships/{relationshipId}/bucketLists/{itemId}": {
+      "schema": { "$ref": "#/entities/BucketListItem" },
+      "description": "Shared bucket-list collection scoped to a relationship."
+    },
+    "/relationships/{relationshipId}/sharedDrawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/SavedDrawing" },
+      "description": "Shared drawing snapshot metadata pointing to Cloud Storage."
+    },
+    "/relationships/{relationshipId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Private notification history scoped to a relationship (written by Cloud Functions)."
+    },
+    "/notificationPreferences/{uid}": {
+      "schema": { "$ref": "#/entities/NotificationPrefs" },
+      "description": "Owner-isolated notification & daily reminder preferences."
+    }
+  }
+}

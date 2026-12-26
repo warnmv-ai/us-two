@@ -1,0 +1,52 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "relationshipMembers": {
+      "$relationshipId": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "presence": {
+      "$relationshipId": {
+        ".read": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+          ".validate": "newData.hasChildren(['online', 'activity', 'lastActiveAt']) && newData.child('online').isBoolean() && newData.child('activity').isString() && (newData.child('activity').val() === 'idle' || newData.child('activity').val() === 'drawing' || newData.child('activity').val() === 'playing') && newData.child('lastActiveAt').isNumber()"
+        }
+      }
+    },
+    "drawingEvents": {
+      "$relationshipId": {
+        ".read": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+        "$eventId": {
+          ".write": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true && !data.exists()",
+          ".validate": "newData.hasChildren(['eventId', 'authorId', 'type', 'version', 'ts']) && newData.child('authorId').val() === auth.uid && newData.child('eventId').val() === $eventId && (newData.child('type').val() === 'stroke:start' || newData.child('type').val() === 'stroke:move' || newData.child('type').val() === 'stroke:end' || newData.child('type').val() === 'eraser' || newData.child('type').val() === 'undo' || newData.child('type').val() === 'redo' || newData.child('type').val() === 'reset' || newData.child('type').val() === 'snapshot') && newData.child('version').isNumber() && newData.child('ts').isNumber()"
+        }
+      }
+    },
+    "cursors": {
+      "$relationshipId": {
+        ".read": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+          ".validate": "newData.hasChildren(['x', 'y', 'drawing', 'ts']) && newData.child('x').isNumber() && newData.child('x').val() >= 0 && newData.child('x').val() <= 1 && newData.child('y').isNumber() && newData.child('y').val() >= 0 && newData.child('y').val() <= 1 && newData.child('drawing').isBoolean()"
+        }
+      }
+    },
+    "liveRooms": {
+      "$relationshipId": {
+        ".read": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+        ".write": false
+      }
+    },
+    "widgetStatus": {
+      "$relationshipId": {
+        ".read": "auth != null && root.child('relationshipMembers').child($relationshipId).child(auth.uid).val() === true",
+        ".write": false
+      }
+    }
+  }
+}

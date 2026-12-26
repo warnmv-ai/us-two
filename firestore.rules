@@ -1,0 +1,516 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- HARDENED PRIMITIVES ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isMember(relationshipId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/relationships/$(relationshipId)/members/$(request.auth.uid));
+    }
+
+    function isValidAvatar(v) {
+      return v is string && v in ['rose-pebble', 'pearl-moon', 'burgundy-glass', 'ivory-arch', 'blush-aura', 'obsidian-halo'];
+    }
+
+    // ---- VALIDATION BLUEPRINTS ----
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'avatarId', 'theme', 'soundEnabled', 'notificationsEnabled', 'drawingAlertsEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'avatarId', 'theme', 'soundEnabled', 'notificationsEnabled', 'drawingAlertsEnabled', 'loveYouAlertsEnabled', 'missYouAlertsEnabled', 'hapticsEnabled', 'widgetShowPreviewOnLock', 'widgetShowPartnerNameOnLock', 'dailyTaskRemindersEnabled', 'dailyTaskReminderTime', 'relationshipId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && isValidAvatar(data.avatarId)
+        && data.theme is string && data.theme in ['dark', 'light']
+        && data.soundEnabled is bool
+        && data.notificationsEnabled is bool
+        && data.drawingAlertsEnabled is bool
+        && (!('loveYouAlertsEnabled' in data) || data.loveYouAlertsEnabled is bool)
+        && (!('missYouAlertsEnabled' in data) || data.missYouAlertsEnabled is bool)
+        && (!('hapticsEnabled' in data) || data.hapticsEnabled is bool)
+        && (!('widgetShowPreviewOnLock' in data) || data.widgetShowPreviewOnLock is bool)
+        && (!('widgetShowPartnerNameOnLock' in data) || data.widgetShowPartnerNameOnLock is bool)
+        && (!('dailyTaskRemindersEnabled' in data) || data.dailyTaskRemindersEnabled is bool)
+        && (!('dailyTaskReminderTime' in data) || (data.dailyTaskReminderTime is string && data.dailyTaskReminderTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')))
+        && (!('relationshipId' in data) || (data.relationshipId is string && data.relationshipId.size() <= 128 && data.relationshipId.matches('^[a-zA-Z0-9_\\-]*$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationPrefs(data) {
+      return data.keys().hasAll(['uid', 'drawingUpdates', 'gameInvites', 'dailyQuestion', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'drawingUpdates', 'gameInvites', 'dailyQuestion', 'loveYouAlerts', 'missYouAlerts', 'notificationSound', 'hapticsEnabled', 'widgetShowPreviewOnLock', 'widgetShowPartnerNameOnLock', 'dailyTaskReminders', 'dailyTaskReminderTime', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.drawingUpdates is bool
+        && data.gameInvites is bool
+        && data.dailyQuestion is bool
+        && (!('loveYouAlerts' in data) || data.loveYouAlerts is bool)
+        && (!('missYouAlerts' in data) || data.missYouAlerts is bool)
+        && (!('notificationSound' in data) || data.notificationSound is bool)
+        && (!('hapticsEnabled' in data) || data.hapticsEnabled is bool)
+        && (!('widgetShowPreviewOnLock' in data) || data.widgetShowPreviewOnLock is bool)
+        && (!('widgetShowPartnerNameOnLock' in data) || data.widgetShowPartnerNameOnLock is bool)
+        && (!('dailyTaskReminders' in data) || data.dailyTaskReminders is bool)
+        && (!('dailyTaskReminderTime' in data) || (data.dailyTaskReminderTime is string && data.dailyTaskReminderTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomTask(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'title', 'prompt', 'category', 'mode', 'createdAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'title', 'prompt', 'category', 'mode', 'estimatedMinutes', 'optionalSensitive', 'createdAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId == request.auth.uid
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 72
+        && data.prompt is string && data.prompt.size() >= 4 && data.prompt.size() <= 260
+        && data.category is string && data.category in ['communication', 'trust', 'appreciation', 'romance', 'fun', 'memories', 'future']
+        && data.mode is string && data.mode in ['individual', 'shared']
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is number && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 120))
+        && (!('optionalSensitive' in data) || data.optionalSensitive is bool)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaskCompletion(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'taskId', 'dateKey', 'userId', 'skipped', 'completedAt'])
+        && data.keys().hasOnly(['relationshipId', 'taskId', 'dateKey', 'userId', 'note', 'skipped', 'completedAt'])
+        && data.relationshipId == relationshipId
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 80
+        && data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.userId == request.auth.uid
+        && (!('note' in data) || (data.note is string && data.note.size() <= 800))
+        && data.skipped is bool
+        && data.completedAt is timestamp;
+    }
+
+    function isValidAnswer(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'submittedAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'text', 'choice', 'rating', 'prediction', 'skipped', 'submittedAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId == request.auth.uid
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1500))
+        && (!('choice' in data) || (data.choice is string && data.choice.size() <= 200))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 10))
+        && (!('prediction' in data) || (data.prediction is string && data.prediction.size() <= 500))
+        && (!('skipped' in data) || data.skipped is bool)
+        && data.submittedAt is timestamp;
+    }
+
+    function isValidCustomQuestion(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'gameId', 'prompt', 'createdAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'gameId', 'prompt', 'createdAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId == request.auth.uid
+        && data.gameId is string && data.gameId.size() >= 1 && data.gameId.size() <= 60
+        && data.prompt is string && data.prompt.size() >= 2 && data.prompt.size() <= 220
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFavourite(data) {
+      return data.keys().hasAll(['targetId', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['targetId', 'addedBy', 'createdAt'])
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 80
+        && data.addedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemory(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'type', 'title', 'content', 'favourite', 'encrypted', 'createdAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'type', 'title', 'content', 'storagePath', 'favourite', 'encrypted', 'iv', 'salt', 'createdAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.type is string && data.type in ['answer', 'confession', 'drawing', 'question', 'appreciation', 'challenge', 'bucket', 'note']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.content is string && data.content.size() <= 4000
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 256))
+        && data.favourite is bool
+        && data.encrypted is bool
+        && (!('iv' in data) || (data.iv is string && data.iv.size() <= 128))
+        && (!('salt' in data) || (data.salt is string && data.salt.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBucketItem(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'title', 'description', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'title', 'description', 'completed', 'completedAt', 'createdAt', 'updatedAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 320
+        && data.completed is bool
+        && (!('completedAt' in data) || data.completedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrawing(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'title', 'storagePath', 'strokeCount', 'snapshotVersion', 'favourite', 'createdAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'title', 'storagePath', 'strokeCount', 'snapshotVersion', 'favourite', 'createdAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 256
+        && data.strokeCount is number && data.strokeCount >= 0 && data.strokeCount <= 5000
+        && data.snapshotVersion is number && data.snapshotVersion >= 1
+        && data.favourite is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNote(data, relationshipId) {
+      return data.keys().hasAll(['relationshipId', 'authorId', 'text', 'favourite', 'encrypted', 'createdAt'])
+        && data.keys().hasOnly(['relationshipId', 'authorId', 'text', 'reaction', 'favourite', 'encrypted', 'iv', 'salt', 'createdAt'])
+        && data.relationshipId == relationshipId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && (!('reaction' in data) || (data.reaction is string && data.reaction.size() <= 16))
+        && data.favourite is bool
+        && data.encrypted is bool
+        && (!('iv' in data) || (data.iv is string && data.iv.size() <= 128))
+        && (!('salt' in data) || (data.salt is string && data.salt.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    // ---- CONNECTION HEALTH CHECK (startup testConnection()) ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- READ-ONLY CURATED QUESTION BANK & DAILY TASKS ----
+    match /questionBank/{questionId} {
+      allow get: if isSignedIn() && isValidId(questionId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /dailyTasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId);
+      allow list: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ---- OWNER-ISOLATED NOTIFICATION PREFERENCES ----
+    match /notificationPreferences/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(uid) && uid == request.auth.uid
+        && isValidNotificationPrefs(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(uid) && uid == request.auth.uid
+        && isValidNotificationPrefs(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['drawingUpdates', 'gameInvites', 'dailyQuestion', 'loveYouAlerts', 'missYouAlerts', 'notificationSound', 'hapticsEnabled', 'widgetShowPreviewOnLock', 'widgetShowPartnerNameOnLock', 'dailyTaskReminders', 'dailyTaskReminderTime', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+    }
+
+    // ---- PRIVATE USER PROFILES (Owner-isolated; no blanket reads) ----
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(uid) && uid == request.auth.uid
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('relationshipId' in incoming());
+      allow update: if isSignedIn() && isValidId(uid) && uid == request.auth.uid
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarId', 'theme', 'soundEnabled', 'notificationsEnabled', 'drawingAlertsEnabled', 'loveYouAlertsEnabled', 'missYouAlertsEnabled', 'hapticsEnabled', 'widgetShowPreviewOnLock', 'widgetShowPartnerNameOnLock', 'dailyTaskRemindersEnabled', 'dailyTaskReminderTime', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+
+      match /private/{prefId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(prefId) && uid == request.auth.uid;
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(uid) && isValidId(prefId) && uid == request.auth.uid
+          && isValidNotificationPrefs(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(uid) && isValidId(prefId) && uid == request.auth.uid
+          && isValidNotificationPrefs(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['drawingUpdates', 'gameInvites', 'dailyQuestion', 'loveYouAlerts', 'missYouAlerts', 'notificationSound', 'hapticsEnabled', 'widgetShowPreviewOnLock', 'widgetShowPartnerNameOnLock', 'dailyTaskReminders', 'dailyTaskReminderTime', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(uid) && isValidId(prefId) && uid == request.auth.uid;
+      }
+    }
+
+    // ---- INVITATIONS: Strictly server-side via Cloud Functions ----
+    match /invitations/{invitationId} {
+      allow read, write: if false;
+    }
+
+    // ---- PRIVATE TWO-PARTNER RELATIONSHIPS ----
+    match /relationships/{relationshipId} {
+      allow get: if isSignedIn() && isValidId(relationshipId) && isMember(relationshipId);
+      allow list: if false;
+      // Creation, member pairing, and deletion happen strictly via Cloud Functions
+      allow create, update, delete: if false;
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(memberUid) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId);
+        // Joining & confirming happen via Cloud Functions to enforce the 2-member cap atomically
+        allow create, update, delete: if false;
+      }
+
+      // ---- MULTIPLAYER GAME SESSIONS (Authoritative transitions via Cloud Functions) ----
+      match /gameSessions/{sessionId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(sessionId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create, update, delete: if false;
+
+        match /rounds/{roundId} {
+          allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(sessionId) && isValidId(roundId) && isMember(relationshipId);
+          allow list: if isSignedIn() && isMember(relationshipId);
+          allow create, update, delete: if false;
+
+          // CONFIDENTIAL ANSWERS: Hidden from partner until round.revealed == true
+          match /answers/{answerUid} {
+            allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(sessionId) && isValidId(roundId) && isValidId(answerUid)
+              && isMember(relationshipId)
+              && (answerUid == request.auth.uid || get(/databases/$(database)/documents/relationships/$(relationshipId)/gameSessions/$(sessionId)/rounds/$(roundId)).data.revealed == true);
+            allow list: if isSignedIn() && isMember(relationshipId)
+              && get(/databases/$(database)/documents/relationships/$(relationshipId)/gameSessions/$(sessionId)/rounds/$(roundId)).data.revealed == true;
+            allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(sessionId) && isValidId(roundId) && isValidId(answerUid)
+              && answerUid == request.auth.uid
+              && isValidAnswer(incoming(), relationshipId)
+              && incoming().submittedAt == request.time
+              && isMember(relationshipId)
+              && get(/databases/$(database)/documents/relationships/$(relationshipId)/gameSessions/$(sessionId)).data.state == 'playing'
+              && get(/databases/$(database)/documents/relationships/$(relationshipId)/gameSessions/$(sessionId)/rounds/$(roundId)).data.revealed == false;
+            allow update, delete: if false;
+          }
+        }
+      }
+
+      // ---- CUSTOM QUESTIONS ----
+      match /customQuestions/{questionId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId)
+          && isValidCustomQuestion(incoming(), relationshipId)
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId) && isMember(relationshipId);
+      }
+
+      // ---- FAVOURITES ----
+      match /favouriteGames/{gameId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(gameId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId);
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(gameId)
+          && isValidFavourite(incoming())
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(gameId) && isMember(relationshipId);
+      }
+
+      match /favouriteQuestions/{questionId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId);
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId)
+          && isValidFavourite(incoming())
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(questionId) && isMember(relationshipId);
+      }
+
+      // ---- MEMORIES ----
+      match /memories/{memoryId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(memoryId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(memoryId)
+          && isValidMemory(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(memoryId)
+          && isValidMemory(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['favourite', 'title', 'content']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(memoryId) && isMember(relationshipId);
+      }
+
+      // ---- BUCKET LIST ----
+      match /bucketList/{itemId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'completed', 'completedAt', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId) && isMember(relationshipId);
+      }
+
+      // ---- SAVED DRAWINGS (Metadata pointers to Cloud Storage PNG snapshots) ----
+      match /drawings/{drawingId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId)
+          && isValidDrawing(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId)
+          && isValidDrawing(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['favourite', 'title']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId) && isMember(relationshipId);
+      }
+
+      // ---- PRIVATE NOTES (Supports optional client-side AES-GCM E2EE) ----
+      match /notes/{noteId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(noteId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(noteId)
+          && isValidNote(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(noteId)
+          && isValidNote(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'favourite']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(noteId) && isMember(relationshipId);
+      }
+
+      // ---- QUICK ACTION ACTIVITY EVENTS (Written strictly by sendQuickAction Cloud Function) ----
+      match /activityEvents/{eventId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(eventId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create, update, delete: if false;
+      }
+
+      // ---- DAILY CONNECTION: CUSTOM TASKS ----
+      match /customTasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(taskId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(taskId)
+          && isValidCustomTask(incoming(), relationshipId)
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(taskId) && isMember(relationshipId);
+      }
+
+      // ---- DAILY CONNECTION: TASK COMPLETIONS ----
+      match /taskCompletions/{completionId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(completionId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(completionId)
+          && isValidTaskCompletion(incoming(), relationshipId)
+          && incoming().completedAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(completionId)
+          && isValidTaskCompletion(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().userId == existing().userId
+          && incoming().taskId == existing().taskId
+          && incoming().dateKey == existing().dateKey
+          && incoming().completedAt == request.time
+          && isMember(relationshipId)
+          && existing().userId == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'skipped', 'completedAt']);
+        allow delete: if false;
+      }
+
+      // ---- DAILY PROGRESS & STREAKS (Server-computed via Cloud Functions) ----
+      match /dailyProgress/{dateKey} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(dateKey) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create, update, delete: if false;
+      }
+
+      match /streaks/{streakId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(streakId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create, update, delete: if false;
+      }
+
+      // ---- BUCKET LISTS, SHARED DRAWINGS & NOTIFICATIONS (Requested canonical names) ----
+      match /bucketLists/{itemId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId)
+          && isValidBucketItem(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'completed', 'completedAt', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(itemId) && isMember(relationshipId);
+      }
+
+      match /sharedDrawings/{drawingId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId)
+          && isValidDrawing(incoming(), relationshipId)
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isMember(relationshipId);
+        allow update: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId)
+          && isValidDrawing(incoming(), relationshipId)
+          && incoming().relationshipId == existing().relationshipId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && isMember(relationshipId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['favourite', 'title']);
+        allow delete: if isSignedIn() && isValidId(relationshipId) && isValidId(drawingId) && isMember(relationshipId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(relationshipId) && isValidId(notificationId) && isMember(relationshipId);
+        allow list: if isSignedIn() && isMember(relationshipId) && resource.data.relationshipId == relationshipId;
+        allow create, update, delete: if false;
+      }
+    }
+  }
+}

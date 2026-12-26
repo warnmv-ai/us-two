@@ -1,0 +1,46 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny everything by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRelationshipMember(relationshipId) {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/relationships/$(relationshipId)/members/$(request.auth.uid));
+    }
+
+    // Shared Our Little Space PNG snapshots (max 5 MB, images only)
+    match /relationships/{relationshipId}/drawings/{fileName} {
+      allow read: if isRelationshipMember(relationshipId);
+      allow write: if isRelationshipMember(relationshipId)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isRelationshipMember(relationshipId);
+    }
+
+    // Optional bucket-list photos (max 8 MB, images only)
+    match /relationships/{relationshipId}/bucket/{fileName} {
+      allow read: if isRelationshipMember(relationshipId);
+      allow write: if isRelationshipMember(relationshipId)
+        && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isRelationshipMember(relationshipId);
+    }
+
+    // Optional user avatar uploads (max 2 MB)
+    match /users/{uid}/avatar/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == uid
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+  }
+}
