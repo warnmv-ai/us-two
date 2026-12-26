@@ -21,11 +21,17 @@ UsTwo uses **Firebase** exclusively (no Supabase, PostgreSQL, or paid AI service
    firebase deploy --only firestore,database,storage,functions --project game-rimmril
    ```
    *(Enable Anonymous Auth and Google Sign-In in Firebase Console → Authentication → Sign-in method. Cloud Functions v2 production deploys typically require the Blaze plan; test locally for free with the Emulator Suite.)*
-3. **Host the React PWA on Cloudflare Pages**:
-   - Connect your GitHub repository to Cloudflare Pages.
-   - Build command: `npm run build`
-   - Output directory: `dist`
-   - Set environment variables: `VITE_USE_FIREBASE=true`, `VITE_USE_FIREBASE_EMULATORS=false`, your `VITE_FIREBASE_*` client config keys, and optional `VITE_FIREBASE_VAPID_KEY`.
+3. **Host the React PWA on Cloudflare Pages** (project `us-two`):
+   - **Preferred (Native Git integration — no `CLOUDFLARE_API_TOKEN` needed):**
+     - Framework preset: `Vite`
+     - Build command: `bun run build`
+     - Output directory: `dist`
+     - Production branch: match your GitHub default branch (usually `main`)
+     - Environment variables: `VITE_USE_FIREBASE=true`, `VITE_USE_FIREBASE_EMULATORS=false`, your `VITE_FIREBASE_*` client config keys, and public `VITE_FIREBASE_VAPID_KEY`.
+   - **Alternative (GitHub Actions workflow at `.github/workflows/deploy-cloudflare-pages.yml`):**
+     - Only enable automatic `push` triggers after disconnecting native Pages Git integration to avoid duplicate deploys.
+     - Required GitHub secrets: `CLOUDFLARE_API_TOKEN` (`Account → Cloudflare Pages → Edit` scoped to your account) and `CLOUDFLARE_ACCOUNT_ID`.
+     - Note: Do **not** use `wrangler deploy` (Workers) for a Pages project.
 
 ## 3. Firebase Free-Tier Quotas & Pricing Notes
 Firebase free-tier allowances are **not unlimited**. To stay within Spark/free-tier allowances during early usage:
