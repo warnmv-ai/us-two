@@ -32,8 +32,12 @@ function parseCookies(header?: string): Record<string, string> {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    out[key] = val;
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
   }
   return out;
 }
@@ -877,13 +881,17 @@ wss.on('connection', (ws, req) => {
       const x = Number(msg.x);
       const y = Number(msg.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const members = getMemberIdsForUser(userId);
-      const p = store.getDashboard(userId).profile;
-      broadcastToUsers(
-        members,
-        { type: 'cursor:move', userId, displayName: p.displayName, x, y, drawing: !!msg.drawing },
-        userId,
-      );
+      try {
+        const members = getMemberIdsForUser(userId);
+        const p = store.getDashboard(userId).profile;
+        broadcastToUsers(
+          members,
+          { type: 'cursor:move', userId, displayName: p.displayName, x, y, drawing: !!msg.drawing },
+          userId,
+        );
+      } catch {
+        // Ignore if user session was removed mid-connection
+      }
       return;
     }
 
@@ -981,7 +989,10 @@ async function start() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        return res.status(404).json({ error: 'Not found.' });
+      }
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

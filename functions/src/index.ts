@@ -37,7 +37,16 @@ async function checkRateLimit(key: string, maxAttempts: number, windowMs: number
   });
 }
 
+function assertValidId(value: unknown, label: string): string {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!id || id.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+    throw new HttpsError('invalid-argument', `Invalid ${label}.`);
+  }
+  return id;
+}
+
 async function assertMember(relationshipId: string, uid: string) {
+  assertValidId(relationshipId, 'relationshipId');
   const memberSnap = await db.doc(`relationships/${relationshipId}/members/${uid}`).get();
   if (!memberSnap.exists) {
     throw new HttpsError('permission-denied', 'Not a member of this private space.');
@@ -170,7 +179,9 @@ export const redeemInvitation = onCall({ enforceAppCheck: true }, async (request
 export const evaluateRoundReveal = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
-  const { relationshipId, sessionId, roundId } = request.data as { relationshipId: string; sessionId: string; roundId: string };
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
+  const sessionId = assertValidId(request.data?.sessionId, 'sessionId');
+  const roundId = assertValidId(request.data?.roundId, 'roundId');
   await assertMember(relationshipId, uid);
 
   const sessionRef = db.doc(`relationships/${relationshipId}/gameSessions/${sessionId}`);
@@ -206,7 +217,7 @@ export const evaluateRoundReveal = onCall({ enforceAppCheck: true }, async (requ
 export const deleteRelationshipSpace = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
-  const { relationshipId } = request.data as { relationshipId: string };
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
   await assertMember(relationshipId, uid);
 
   await rtdb.ref(`relationshipMembers/${relationshipId}`).remove();
@@ -242,7 +253,8 @@ async function dispatchPartnerNotification(relationshipId: string, senderUid: st
 export const notifySavedDrawing = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
-  const { relationshipId, title } = request.data as { relationshipId: string; title?: string };
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
+  const title = request.data?.title;
   await assertMember(relationshipId, uid);
   await checkRateLimit(`notif-drawing:${relationshipId}`, 12, 10 * 60 * 1000);
   await dispatchPartnerNotification(
@@ -263,10 +275,10 @@ export const sendQuickAction = onCall({ enforceAppCheck: true }, async (request)
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
 
-  const relationshipId = String(request.data?.relationshipId ?? '').trim();
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
   const kind = request.data?.kind;
-  if (!relationshipId || (kind !== 'love_you' && kind !== 'miss_you')) {
-    throw new HttpsError('invalid-argument', 'Valid relationshipId and kind (love_you | miss_you) required.');
+  if (kind !== 'love_you' && kind !== 'miss_you') {
+    throw new HttpsError('invalid-argument', 'Valid kind (love_you | miss_you) required.');
   }
 
   const member = await assertMember(relationshipId, uid);
@@ -341,7 +353,6 @@ export const sendQuickAction = onCall({ enforceAppCheck: true }, async (request)
           defaultVibrateTimings: true,
           defaultSound: playSound,
           visibility: showName ? 'private' : 'secret',
-          clickAction: 'FLUTTER_NOTIFICATION_CLICK',
         },
       },
       apns: {
@@ -351,7 +362,7 @@ export const sendQuickAction = onCall({ enforceAppCheck: true }, async (request)
         payload: {
           aps: {
             alert: { title: notifTitle, body: notifBody },
-            sound: playSound ? 'default' : undefined,
+            ...(playSound ? { sound: 'default' } : {}),
             'thread-id': `ustwo-${relationshipId}`,
             category: 'USTWO_QUICK_ACTION',
             'content-available': 1,
@@ -382,20 +393,21 @@ export const completeDailyTask = onCall({ enforceAppCheck: true }, async (reques
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
 
-  const relationshipId = String(request.data?.relationshipId ?? '').trim();
-  const taskId = String(request.data?.taskId ?? '').trim().slice(0, 80);
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
+  const rawTaskId = String(request.data?.taskId ?? '').trim();
+  const safeTaskId = rawTaskId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
   const dateKey = String(request.data?.dateKey ?? new Date().toISOString().slice(0, 10)).trim();
   const skipped = Boolean(request.data?.skipped);
   const note = skipped ? undefined : String(request.data?.note ?? '').trim().slice(0, 800) || undefined;
 
-  if (!relationshipId || !taskId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-    throw new HttpsError('invalid-argument', 'Valid relationshipId, taskId, and dateKey required.');
+  if (!safeTaskId || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    throw new HttpsError('invalid-argument', 'Valid taskId and dateKey required.');
   }
 
   const member = await assertMember(relationshipId, uid);
   await checkRateLimit(`task-complete:${uid}`, 40, 10 * 60 * 1000);
 
-  const compId = `${dateKey}_${taskId}_${uid}`;
+  const compId = `${dateKey}_${safeTaskId}_${uid}`;
   const compRef = db.doc(`relationships/${relationshipId}/taskCompletions/${compId}`);
   const progressRef = db.doc(`relationships/${relationshipId}/dailyProgress/${dateKey}`);
   const streakRef = db.doc(`relationships/${relationshipId}/streaks/current`);
@@ -408,10 +420,10 @@ export const completeDailyTask = onCall({ enforceAppCheck: true }, async (reques
 
     tx.set(compRef, {
       relationshipId,
-      taskId,
+      taskId: safeTaskId,
       dateKey,
       userId: uid,
-      note: note ?? null,
+      ...(note ? { note } : {}),
       skipped,
       completedAt: now,
     });
@@ -482,7 +494,7 @@ export const completeDailyTask = onCall({ enforceAppCheck: true }, async (reques
 export const sendDailyTaskReminder = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
-  const relationshipId = String(request.data?.relationshipId ?? '').trim();
+  const relationshipId = assertValidId(request.data?.relationshipId, 'relationshipId');
   await assertMember(relationshipId, uid);
   await checkRateLimit(`daily-reminder:${relationshipId}`, 3, 60 * 60 * 1000);
 
