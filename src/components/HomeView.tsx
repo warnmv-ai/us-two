@@ -90,7 +90,7 @@ export function HomeView({
   return (
     <div className="space-y-8">
       {/* Hero Section */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-hairline)] min-h-[260px] flex flex-col justify-between p-6 sm:p-9">
+      <section className="relative overflow-hidden rounded-3xl border border-[var(--border-hairline)] min-h-[220px] sm:min-h-[260px] flex flex-col justify-between p-5 sm:p-9">
         <img
           src={heroBackdrop}
           alt=""

@@ -30,9 +30,18 @@ const env: Record<string, string | undefined> =
     : {};
 
 function readEnvOrFallback(envVal: string | undefined, fallbackVal: string | undefined): string {
-  const trimmed = envVal?.trim();
+  const clean = (v: string | undefined) => (v ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const trimmed = clean(envVal);
   if (trimmed) return trimmed;
-  return (fallbackVal ?? '').trim();
+  return clean(fallbackVal);
+}
+
+function normalizeAuthDomain(value: string): string {
+  return value
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .replace(/^["']+|["']+$/g, '')
+    .trim();
 }
 
 export const isFirebaseEnabled: boolean =
@@ -41,7 +50,9 @@ export const isFirebaseEnabled: boolean =
 function resolveAndValidateFirebaseConfig(): ValidatedFirebaseConfig {
   const config: ValidatedFirebaseConfig = {
     apiKey: readEnvOrFallback(env.VITE_FIREBASE_API_KEY, fallbackConfig.apiKey),
-    authDomain: readEnvOrFallback(env.VITE_FIREBASE_AUTH_DOMAIN, fallbackConfig.authDomain),
+    authDomain: normalizeAuthDomain(
+      readEnvOrFallback(env.VITE_FIREBASE_AUTH_DOMAIN, fallbackConfig.authDomain),
+    ),
     projectId: readEnvOrFallback(env.VITE_FIREBASE_PROJECT_ID, fallbackConfig.projectId),
     storageBucket: readEnvOrFallback(env.VITE_FIREBASE_STORAGE_BUCKET, fallbackConfig.storageBucket),
     messagingSenderId: readEnvOrFallback(env.VITE_FIREBASE_MESSAGING_SENDER_ID, fallbackConfig.messagingSenderId),

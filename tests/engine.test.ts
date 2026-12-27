@@ -254,5 +254,52 @@ test('supports email/password signup, login, duplicate checks, and never leaks h
   }
 });
 
+test('supports Google sign-in/sign-up, account linking by email, and never leaks internal uids or hashes', () => {
+  const { store, cleanup } = createTempStore();
+  try {
+    // First-time Google sign-up creates a new profile
+    const created = store.signInWithGoogle({
+      googleUid: 'google-uid-123',
+      email: 'Sam@Example.com',
+      displayName: 'Sam Rivera',
+      avatarId: 'pearl-moon',
+    });
+    assert.equal(created.isNewUser, true);
+    assert.equal(created.profile.email, 'sam@example.com');
+    assert.equal(created.profile.googleLinkedEmail, 'sam@example.com');
+    assert.equal(created.profile.displayName, 'Sam Rivera');
+    assert.equal(created.profile.avatarId, 'pearl-moon');
+    assert.equal('googleUid' in created.profile, false);
+    assert.equal('tokenHash' in created.profile, false);
+    assert.ok(store.getProfileByToken(created.sessionToken));
 
+    // Repeat Google sign-in reuses profile and rotates token
+    const repeat = store.signInWithGoogle({
+      googleUid: 'google-uid-123',
+      email: 'sam@example.com',
+      displayName: 'Sam Rivera',
+    });
+    assert.equal(repeat.isNewUser, false);
+    assert.equal(repeat.profile.id, created.profile.id);
+    assert.equal(store.getProfileByToken(created.sessionToken), null);
+    assert.ok(store.getProfileByToken(repeat.sessionToken));
 
+    // Existing email/password user signing in with Google links without creating duplicate
+    const emailUser = store.signUpWithEmail({
+      displayName: 'Alex',
+      email: 'alex@example.com',
+      password: 'password-1234',
+      avatarId: 'rose-pebble',
+    });
+    const linked = store.signInWithGoogle({
+      googleUid: 'google-uid-alex',
+      email: 'ALEX@example.com',
+      displayName: 'Alex Google',
+    });
+    assert.equal(linked.isNewUser, false);
+    assert.equal(linked.profile.id, emailUser.profile.id);
+    assert.equal(linked.profile.googleLinkedEmail, 'alex@example.com');
+  } finally {
+    cleanup();
+  }
+});

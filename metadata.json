@@ -1,6 +1,10 @@
 {
   "name": "UsTwo",
   "description": "Your private world, together. A private real-time gaming, drawing, and memories space for two partners.",
-  "requestFramePermissions": ["microphone"],
-  "majorCapabilities": []
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

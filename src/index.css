@@ -68,10 +68,27 @@
     color: var(--text-primary);
     min-height: 100dvh;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-text-size-adjust: 100%;
     background-image:
       radial-gradient(ellipse 75% 55% at 15% 0%, var(--burgundy-glow), transparent 70%),
       radial-gradient(ellipse 65% 45% at 88% 12%, var(--rose-glow), transparent 65%),
       radial-gradient(ellipse 70% 50% at 50% 100%, var(--burgundy-glow), transparent 70%);
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 
   @media (hover: hover) and (pointer: fine) {

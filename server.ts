@@ -270,6 +270,88 @@ app.post('/api/auth/login', (req, res) => {
   });
 });
 
+function getFirebaseApiKey(): string {
+  const fromEnv = (process.env.VITE_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: string };
+    return (cfg.apiKey || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+interface VerifiedGoogleUser {
+  uid: string;
+  email: string;
+  displayName?: string;
+}
+
+async function verifyFirebaseGoogleIdToken(idToken: string): Promise<VerifiedGoogleUser | null> {
+  const apiKey = getFirebaseApiKey();
+  if (!apiKey) return null;
+  const resp = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    },
+  );
+  if (!resp.ok) return null;
+  const data = (await resp.json()) as {
+    users?: Array<{
+      localId?: string;
+      email?: string;
+      emailVerified?: boolean;
+      displayName?: string;
+      providerUserInfo?: Array<{ providerId?: string }>;
+    }>;
+  };
+  const user = data.users?.[0];
+  if (!user?.localId || !user.email) return null;
+  const isGoogle = (user.providerUserInfo ?? []).some((p) => p.providerId === 'google.com');
+  if (!isGoogle || user.emailVerified === false) return null;
+  return {
+    uid: user.localId,
+    email: user.email,
+    displayName: user.displayName,
+  };
+}
+
+app.post('/api/auth/google', async (req, res) => {
+  if (!checkAuthRateLimit(req, res)) return;
+  const parsed = z.object({
+    idToken: z.string().min(20).max(4096),
+    avatarId: avatarEnum.default('rose-pebble'),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid Google sign-in token.' });
+  }
+  try {
+    const verified = await verifyFirebaseGoogleIdToken(parsed.data.idToken);
+    if (!verified) {
+      return res.status(401).json({ error: 'Could not verify your Google account. Please try again.' });
+    }
+    const result = store.signInWithGoogle({
+      googleUid: verified.uid,
+      email: verified.email,
+      displayName: verified.displayName,
+      avatarId: parsed.data.avatarId as AvatarId,
+    });
+    setSessionCookie(req, res, result.sessionToken);
+    return res.status(result.isNewUser ? 201 : 200).json({
+      profile: result.profile,
+      sessionToken: result.sessionToken,
+      isNewUser: result.isNewUser,
+      dashboard: store.getDashboard(result.profile.id),
+    });
+  } catch {
+    return res.status(502).json({ error: 'Google verification service is unavailable right now.' });
+  }
+});
+
 app.post('/api/auth/anonymous', (req, res) => {
   const parsed = z.object({
     displayName: z.string().trim().min(1).max(32),
@@ -1066,10 +1148,37 @@ async function start() {
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
+    const enableHmr = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: enableHmr ? { server, path: '/__vite_hmr' } : false,
+        hmr: enableHmr ? { server, path: '/__vite_hmr' } : false,
+        watch: enableHmr ? {} : null,
+      },
       appType: 'spa',
     });
+    if (!enableHmr) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result) return next();
+          const code = result.code
+            .replace(
+              'transport.connect(createHMRHandler(handleMessage));',
+              '/* Vite HMR WebSocket disabled in this environment */',
+            )
+            .replace(
+              'else throw new SendBeforeConnectError("send was called before connect");',
+              'else return;',
+            );
+          res.type('application/javascript').setHeader('Cache-Control', 'no-store');
+          res.send(code);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');

@@ -21,9 +21,31 @@ export default defineConfig(() => {
           theme_color: '#0b0608',
           background_color: '#0b0608',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait-primary',
+          categories: ['lifestyle', 'social', 'games'],
           start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: 'Draw Live',
+              short_name: 'Draw',
+              url: '/?view=canvas',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Daily Connection',
+              short_name: 'Daily',
+              url: '/?view=daily',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Couple Games',
+              short_name: 'Games',
+              url: '/?view=games',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -71,8 +93,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -134,6 +155,7 @@ export default defineConfig(() => {
       },
     },
     server: {
+      ...(process.env.DISABLE_HMR === 'true' ? { ws: false as const } : {}),
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

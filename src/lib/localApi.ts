@@ -26,6 +26,8 @@ import type {
   ThemeMode,
 } from '../shared/types.ts';
 
+import fallbackFirebaseConfig from '../../firebase-applet-config.json';
+
 const STORE_KEY = 'ustwo_local_store_v1';
 const SESSION_KEY = 'ustwo_local_session_v1';
 
@@ -34,6 +36,7 @@ interface LocalProfile extends Profile {
   recoveryCodeHash?: string;
   passwordHash?: string;
   passwordSalt?: string;
+  googleUid?: string;
 }
 
 interface LocalMember {
@@ -504,6 +507,20 @@ function requireProfile(p: LocalProfile | null): LocalProfile {
   return p;
 }
 
+const VALID_AVATARS: readonly AvatarId[] = [
+  'rose-pebble',
+  'pearl-moon',
+  'burgundy-glass',
+  'ivory-arch',
+  'blush-aura',
+  'obsidian-halo',
+];
+
+function normalizeAvatarId(input: unknown): AvatarId {
+  const s = String(input ?? '');
+  return (VALID_AVATARS.includes(s as AvatarId) ? s : 'rose-pebble') as AvatarId;
+}
+
 function requireRel(db: LocalSchema, userId: string): LocalRelationship {
   const rel = findRelForUser(db, userId);
   if (!rel) throw new Error('Create or join a private space first.');
@@ -535,7 +552,7 @@ export async function handleLocalApiRequest<T>(
     const displayName = String(body.displayName ?? '').trim().slice(0, 32);
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');
-    const avatarId = (String(body.avatarId ?? 'rose-pebble') as AvatarId);
+    const avatarId = normalizeAvatarId(body.avatarId);
     if (!displayName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) {
       throw new Error('Enter your name, a valid email, and a password (8+ characters).');
     }
@@ -593,6 +610,142 @@ export async function handleLocalApiRequest<T>(
     return { profile: toPublicProfile(found), sessionToken, dashboard: buildDashboard(db, found.id) } as T;
   }
 
+  if (path === '/api/auth/google' && method === 'POST') {
+    const idToken = String(body.idToken ?? '').trim();
+    const avatarId = normalizeAvatarId(body.avatarId);
+    if (idToken.length < 20) {
+      throw new Error('Invalid Google sign-in token.');
+    }
+    const envObj =
+      typeof import.meta !== 'undefined' && import.meta.env
+        ? (import.meta.env as Record<string, string | undefined>)
+        : {};
+    const apiKey = (envObj.VITE_FIREBASE_API_KEY || fallbackFirebaseConfig.apiKey || '').trim();
+    if (!apiKey) {
+      throw new Error('Firebase configuration is missing.');
+    }
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      },
+    );
+    if (!resp.ok) {
+      throw new Error('Could not verify your Google account. Please try again.');
+    }
+    const data = (await resp.json()) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        providerUserInfo?: Array<{ providerId?: string }>;
+      }>;
+    };
+    const user = data.users?.[0];
+    const isGoogle = (user?.providerUserInfo ?? []).some((p) => p.providerId === 'google.com');
+    if (!user?.localId || !user.email || !isGoogle || user.emailVerified === false) {
+      throw new Error('Could not verify your Google account. Please try again.');
+    }
+    const email = user.email.trim().toLowerCase();
+    const uid = user.localId.trim();
+    const existing = Object.values(db.profiles).find(
+      (p) =>
+        p.googleUid === uid ||
+        (p.googleLinkedEmail && p.googleLinkedEmail.toLowerCase() === email) ||
+        (p.email && p.email.toLowerCase() === email),
+    );
+    const sessionToken = randomHex(24);
+    if (existing) {
+      existing.googleUid = uid;
+      existing.googleLinkedEmail = email;
+      if (!existing.email) existing.email = email;
+      existing.tokenHash = await sha256Hex(sessionToken);
+      saveStore(db);
+      setLocalSessionToken(sessionToken);
+      return {
+        profile: toPublicProfile(existing),
+        sessionToken,
+        isNewUser: false,
+        dashboard: buildDashboard(db, existing.id),
+      } as T;
+    }
+    const fallbackName = email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Partner';
+    const displayName = (user.displayName?.trim() || fallbackName).slice(0, 32);
+    const id = makeId();
+    const stored: LocalProfile = {
+      id,
+      displayName,
+      email,
+      googleLinkedEmail: email,
+      googleUid: uid,
+      avatarId,
+      createdAt: new Date().toISOString(),
+      soundEnabled: true,
+      notificationsEnabled: true,
+      drawingAlertsEnabled: true,
+      loveYouAlertsEnabled: true,
+      missYouAlertsEnabled: true,
+      hapticsEnabled: true,
+      widgetShowPreviewOnLock: false,
+      widgetShowPartnerNameOnLock: false,
+      dailyTaskRemindersEnabled: true,
+      dailyTaskReminderTime: '20:00',
+      theme: 'dark',
+      tokenHash: await sha256Hex(sessionToken),
+    };
+    db.profiles[id] = stored;
+    saveStore(db);
+    setLocalSessionToken(sessionToken);
+    return {
+      profile: toPublicProfile(stored),
+      sessionToken,
+      isNewUser: true,
+      dashboard: buildDashboard(db, id),
+    } as T;
+  }
+
+  if (path === '/api/auth/anonymous' && method === 'POST') {
+    const displayName = String(body.displayName ?? '').trim().slice(0, 32);
+    const avatarId = normalizeAvatarId(body.avatarId);
+    if (!displayName) {
+      throw new Error('Please choose a display name (1–32 characters).');
+    }
+    const id = makeId();
+    const sessionToken = randomHex(24);
+    const recoveryCode = `USTWO-${randomHex(6).toUpperCase()}`;
+    const stored: LocalProfile = {
+      id,
+      displayName,
+      avatarId,
+      createdAt: new Date().toISOString(),
+      soundEnabled: true,
+      notificationsEnabled: true,
+      drawingAlertsEnabled: true,
+      loveYouAlertsEnabled: true,
+      missYouAlertsEnabled: true,
+      hapticsEnabled: true,
+      widgetShowPreviewOnLock: false,
+      widgetShowPartnerNameOnLock: false,
+      dailyTaskRemindersEnabled: true,
+      dailyTaskReminderTime: '20:00',
+      theme: 'dark',
+      tokenHash: await sha256Hex(sessionToken),
+      recoveryCodeHash: await sha256Hex(recoveryCode),
+    };
+    db.profiles[id] = stored;
+    saveStore(db);
+    setLocalSessionToken(sessionToken);
+    return {
+      profile: toPublicProfile(stored),
+      sessionToken,
+      recoveryCode,
+      dashboard: buildDashboard(db, id),
+    } as T;
+  }
+
   if (path === '/api/auth/recover' && method === 'POST') {
     const code = String(body.recoveryCode ?? '').trim().toUpperCase();
     if (code.length < 8) throw new Error('Enter a valid recovery code.');
@@ -620,7 +773,7 @@ export async function handleLocalApiRequest<T>(
     if (typeof body.displayName === 'string' && body.displayName.trim()) {
       profile.displayName = body.displayName.trim().slice(0, 32);
     }
-    if (typeof body.avatarId === 'string') profile.avatarId = body.avatarId as AvatarId;
+    if (typeof body.avatarId === 'string') profile.avatarId = normalizeAvatarId(body.avatarId);
     if (typeof body.soundEnabled === 'boolean') profile.soundEnabled = body.soundEnabled;
     if (typeof body.notificationsEnabled === 'boolean') profile.notificationsEnabled = body.notificationsEnabled;
     if (typeof body.drawingAlertsEnabled === 'boolean') profile.drawingAlertsEnabled = body.drawingAlertsEnabled;
@@ -1111,14 +1264,55 @@ export async function handleLocalApiRequest<T>(
     return { event, recentActivity: next, cooldownMs } as T;
   }
 
+  if (path === '/api/activity' && method === 'GET') {
+    const rel = findRelForUser(db, profile.id);
+    return { activity: rel ? (db.activityEvents[rel.id] ?? []) : [] } as T;
+  }
+
   if (path === '/api/favourites/game' && method === 'POST') {
     const rel = requireRel(db, profile.id);
-    const gameId = String(body.gameId ?? '');
+    const gameId = String(body.gameId ?? '').trim().slice(0, 60);
+    if (!gameId) throw new Error('Invalid game ID.');
     const cur = db.favouriteGames[rel.id] ?? [];
     const next = cur.includes(gameId) ? cur.filter((x) => x !== gameId) : [...cur, gameId];
     db.favouriteGames[rel.id] = next;
     saveStore(db);
     return { favouriteGameIds: next } as T;
+  }
+
+  if (path === '/api/favourites/question' && method === 'POST') {
+    const rel = requireRel(db, profile.id);
+    const questionId = String(body.questionId ?? '').trim().slice(0, 80);
+    if (!questionId) throw new Error('Invalid question ID.');
+    const cur = db.favouriteQuestions[rel.id] ?? [];
+    const next = cur.includes(questionId) ? cur.filter((x) => x !== questionId) : [...cur, questionId];
+    db.favouriteQuestions[rel.id] = next;
+    saveStore(db);
+    return { favouriteQuestionIds: next } as T;
+  }
+
+  if (path === '/api/questions/custom' && method === 'POST') {
+    const rel = requireRel(db, profile.id);
+    const gameId = String(body.gameId ?? '').trim().slice(0, 60);
+    const prompt = String(body.prompt ?? '').trim().slice(0, 220);
+    if (!gameId || prompt.length < 3) {
+      throw new Error('Write a question between 3 and 220 characters.');
+    }
+    const customQuestion: CustomQuestion = {
+      id: makeId(),
+      relationshipId: rel.id,
+      gameId,
+      prompt,
+      createdBy: profile.id,
+      createdAt: new Date().toISOString(),
+    };
+    db.customQuestions[rel.id] = [customQuestion, ...(db.customQuestions[rel.id] ?? [])];
+    saveStore(db);
+    return { customQuestion } as T;
+  }
+
+  if (path === '/api/daily/connection' && method === 'GET') {
+    return { dailyConnection: buildDailyConnection(db, profile.id) } as T;
   }
 
   if (path === '/api/daily/answer' && method === 'POST') {

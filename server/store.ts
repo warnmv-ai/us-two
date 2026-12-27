@@ -39,6 +39,7 @@ interface StoredProfile extends Profile {
   recoveryCodeHash?: string;
   passwordHash?: string;
   passwordSalt?: string;
+  googleUid?: string;
 }
 
 interface StoredRelationshipMember {
@@ -420,6 +421,64 @@ export class UsTwoStore {
     found.tokenHash = sha256(sessionToken);
     this.scheduleSave();
     return { profile: this.toPublicProfile(found), sessionToken };
+  }
+
+  public signInWithGoogle(input: {
+    googleUid: string;
+    email: string;
+    displayName?: string;
+    avatarId?: AvatarId;
+  }): { profile: Profile; sessionToken: string; isNewUser: boolean } {
+    const email = normalizeEmail(input.email);
+    const uid = input.googleUid.trim();
+    if (!uid || !email) {
+      throw new Error('INVALID_GOOGLE_PROFILE');
+    }
+
+    const existing = Object.values(this.db.profiles).find(
+      (p) =>
+        p.googleUid === uid ||
+        (p.googleLinkedEmail && normalizeEmail(p.googleLinkedEmail) === email) ||
+        (p.email && normalizeEmail(p.email) === email),
+    );
+
+    const sessionToken = generateToken();
+    if (existing) {
+      existing.googleUid = uid;
+      existing.googleLinkedEmail = email;
+      if (!existing.email) existing.email = email;
+      existing.tokenHash = sha256(sessionToken);
+      this.scheduleSave();
+      return { profile: this.toPublicProfile(existing), sessionToken, isNewUser: false };
+    }
+
+    const fallbackName = email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Partner';
+    const displayName = (input.displayName?.trim() || fallbackName).slice(0, 32);
+    const id = crypto.randomUUID();
+    const stored: StoredProfile = {
+      id,
+      displayName,
+      email,
+      googleLinkedEmail: email,
+      googleUid: uid,
+      avatarId: input.avatarId ?? 'rose-pebble',
+      createdAt: new Date().toISOString(),
+      soundEnabled: true,
+      notificationsEnabled: true,
+      drawingAlertsEnabled: true,
+      loveYouAlertsEnabled: true,
+      missYouAlertsEnabled: true,
+      hapticsEnabled: true,
+      widgetShowPreviewOnLock: false,
+      widgetShowPartnerNameOnLock: false,
+      dailyTaskRemindersEnabled: true,
+      dailyTaskReminderTime: '20:00',
+      theme: 'dark',
+      tokenHash: sha256(sessionToken),
+    };
+    this.db.profiles[id] = stored;
+    this.scheduleSave();
+    return { profile: this.toPublicProfile(stored), sessionToken, isNewUser: true };
   }
 
   public getProfileByToken(token: string | undefined): Profile | null {

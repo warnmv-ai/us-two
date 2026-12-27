@@ -12,7 +12,6 @@ import {
   Moon,
   RefreshCw,
   Shield,
-  Smartphone,
   Sparkles,
   Sun,
   Trash2,
@@ -25,8 +24,8 @@ import { apiRequest, setMemorySessionToken } from '../lib/api.ts';
 import { generateRecoveryKey } from '../lib/crypto.ts';
 import { registerWebPushToken } from '../lib/firebase.ts';
 import { linkAnonymousWithGoogle, signOutFirebase, triggerHaptic } from '../lib/firebaseAuth.ts';
-import { usePWAInstall } from '../hooks/usePWAInstall.ts';
 import { AvatarDisc } from './AvatarDisc.tsx';
+import { PWAInstallButton } from './PWAInstallButton.tsx';
 import type { AvatarId, RelationshipDashboard, ThemeMode } from '../shared/types.ts';
 
 interface SettingsViewProps {
@@ -53,8 +52,6 @@ export function SettingsView({
   const [passInput, setPassInput] = useState(e2eePassphrase);
   const [newInvite, setNewInvite] = useState<{ code: string; token: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<'leave' | 'delete-space' | 'delete-history' | 'delete-account' | null>(null);
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleNote, setGoogleNote] = useState<string | null>(null);
 
@@ -456,24 +453,7 @@ export function SettingsView({
           </button>
         </div>
 
-        {!isInstalled && (isInstallable || isIOS) && (
-          <div className="p-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Smartphone className="h-5 w-5 text-[var(--accent)] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-[var(--text-primary)]">Install UsTwo app</div>
-                <div className="text-xs text-[var(--text-muted)]">Add to your home screen for quick full-screen access</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => (isInstallable ? install() : setShowIOSGuide(true))}
-              className="btn-primary min-h-[40px] shrink-0 rounded-xl px-4 text-xs font-semibold whitespace-nowrap"
-            >
-              Install
-            </button>
-          </div>
-        )}
+        <PWAInstallButton variant="row" />
       </section>
 
       {/* Google Account Linking & Recovery */}
@@ -625,30 +605,6 @@ export function SettingsView({
         </div>
       )}
 
-      {showIOSGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" onClick={() => setShowIOSGuide(false)}>
-          <div className="glass-panel-strong w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-display text-2xl text-[var(--text-primary)]">Install on iPhone or iPad</h3>
-              <button
-                type="button"
-                aria-label="Close install instructions"
-                onClick={() => setShowIOSGuide(false)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-              1. Tap the <strong>Share</strong> icon in Safari’s toolbar.<br />
-              2. Choose <strong>Add to Home Screen</strong> to launch UsTwo full-screen.
-            </p>
-            <button type="button" onClick={() => setShowIOSGuide(false)} className="btn-primary w-full min-h-[44px] rounded-2xl text-sm font-semibold">
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

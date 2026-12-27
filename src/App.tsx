@@ -14,6 +14,7 @@ import { GameRoomView } from './components/GameRoomView.tsx';
 import { OurLittleSpace } from './components/OurLittleSpace.tsx';
 import { MemoriesView } from './components/MemoriesView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import type {
   ActivityEvent,
   DailyConnectionOverview,
@@ -43,7 +44,13 @@ const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((i) => i.id !== 'settings');
 export default function App() {
   const [loading, setLoading] = useState(true);
   const [dashboard, setDashboard] = useState<RelationshipDashboard | null>(null);
-  const [nav, setNav] = useState<NavSection>('home');
+  const [nav, setNav] = useState<NavSection>(() => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    if (view === 'daily' || view === 'games' || view === 'canvas' || view === 'memories' || view === 'settings') {
+      return view;
+    }
+    return 'home';
+  });
   const [activeRoom, setActiveRoom] = useState<RoomView | null>(null);
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [e2eePassphrase, setE2eePassphrase] = useState('');
@@ -266,8 +273,8 @@ export default function App() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      {/* Desktop Top Navigation Bar (Clean 3-Zone Contract) */}
-      <header className="sticky top-0 z-30 glass-panel-strong border-x-0 border-t-0 px-4 sm:px-8 min-h-[3.5rem] py-2 flex items-center justify-between gap-4">
+      {/* Desktop Top Navigation Bar (Clean 3-Zone Contract, Safe-Area Aware) */}
+      <header className="sticky top-0 z-30 glass-panel-strong border-x-0 border-t-0 px-3.5 sm:px-8 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 min-h-[3.5rem] flex items-center justify-between gap-2 sm:gap-4">
         <button
           type="button"
           onClick={() => {
@@ -302,7 +309,8 @@ export default function App() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <PWAInstallButton variant="header" />
           <button
             type="button"
             aria-label="Open Settings"
@@ -310,7 +318,7 @@ export default function App() {
               setActiveRoom(null);
               setNav('settings');
             }}
-            className="md:hidden flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-hairline)] text-[var(--text-secondary)]"
+            className="md:hidden flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] text-[var(--text-secondary)]"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -320,7 +328,7 @@ export default function App() {
               setActiveRoom(null);
               setNav('canvas');
             }}
-            className="btn-primary min-h-[36px] rounded-xl px-4 text-xs font-semibold whitespace-nowrap shrink-0"
+            className="btn-primary min-h-[36px] rounded-xl px-3 sm:px-4 text-xs font-semibold whitespace-nowrap shrink-0"
           >
             Draw Live
           </button>
@@ -499,7 +507,7 @@ function ToastBanner({ toast }: { toast: ToastState | null }) {
           exit={{ opacity: 0, y: 12 }}
           role="status"
           aria-live="polite"
-          className={`fixed top-16 left-1/2 z-50 -translate-x-1/2 rounded-2xl px-4 py-2.5 text-xs font-medium leading-snug text-center shadow-xl max-w-[min(92vw,30rem)] break-words ${
+          className={`fixed top-[calc(4.25rem+env(safe-area-inset-top))] left-1/2 z-50 -translate-x-1/2 rounded-2xl px-4 py-2.5 text-xs font-medium leading-snug text-center shadow-xl max-w-[min(92vw,30rem)] break-words ${
             toast.tone === 'error'
               ? 'bg-rose-700 text-white'
               : 'glass-panel-strong text-[var(--text-primary)]'
