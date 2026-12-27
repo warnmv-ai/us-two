@@ -1,4 +1,16 @@
+import { handleLocalApiRequest } from './localApi.ts';
+
 let memorySessionToken: string | null = null;
+let staticHostMode = false;
+
+const apiBaseUrl: string =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL
+    ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/+$/, '')
+    : '';
+
+export function isStaticHostMode(): boolean {
+  return staticHostMode;
+}
 
 export function setMemorySessionToken(token: string | null) {
   memorySessionToken = token;
@@ -9,6 +21,10 @@ export function getMemorySessionToken(): string | null {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (staticHostMode) {
+    return handleLocalApiRequest<T>(path, init, memorySessionToken);
+  }
+
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -17,13 +33,33 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers.set('Authorization', `Bearer ${memorySessionToken}`);
   }
 
-  const res = await fetch(path, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${apiBaseUrl}${path}`, {
+      ...init,
+      headers,
+      credentials: apiBaseUrl ? 'omit' : 'include',
+    });
+  } catch {
+    staticHostMode = true;
+    return handleLocalApiRequest<T>(path, init, memorySessionToken);
+  }
 
-  const data = await res.json().catch(() => ({}));
+  const contentType = res.headers.get('content-type') ?? '';
+  const isNonJsonStaticResponse =
+    res.status === 405 ||
+    res.status === 501 ||
+    (res.status !== 204 && !contentType.includes('application/json'));
+
+  if (isNonJsonStaticResponse) {
+    staticHostMode = true;
+    return handleLocalApiRequest<T>(path, init, memorySessionToken);
+  }
+
+  const data = contentType.includes('application/json')
+    ? await res.json().catch(() => ({}))
+    : {};
+
   if (!res.ok) {
     const errMsg = (data as { error?: string }).error || `Request failed (${res.status})`;
     throw new Error(errMsg);

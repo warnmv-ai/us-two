@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { getMemorySessionToken } from '../lib/api.ts';
+import { getMemorySessionToken, isStaticHostMode } from '../lib/api.ts';
 
 export type RealtimeEvent = Record<string, unknown> & { type: string };
 
@@ -28,7 +28,7 @@ export function useRealtime(enabled: boolean, onEvent: (event: RealtimeEvent) =>
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isStaticHostMode()) return;
     const MAX_RETRIES = 6;
     let disposed = false;
 
