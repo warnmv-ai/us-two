@@ -37,6 +37,8 @@ import type {
 interface StoredProfile extends Profile {
   tokenHash: string;
   recoveryCodeHash?: string;
+  passwordHash?: string;
+  passwordSalt?: string;
 }
 
 interface StoredRelationshipMember {
@@ -162,6 +164,14 @@ function safeEqualHex(a: string, b: string): boolean {
   const bufB = Buffer.from(b, 'hex');
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 function generateInviteCode(): string {
@@ -302,6 +312,7 @@ export class UsTwoStore {
     return {
       id: p.id,
       displayName: p.displayName,
+      email: p.email,
       avatarId: p.avatarId,
       createdAt: p.createdAt,
       soundEnabled: p.soundEnabled,
@@ -349,6 +360,66 @@ export class UsTwoStore {
     this.db.profiles[id] = stored;
     this.scheduleSave();
     return { profile: this.toPublicProfile(stored), sessionToken, recoveryCode };
+  }
+
+  public signUpWithEmail(input: {
+    email: string;
+    password: string;
+    displayName: string;
+    avatarId: AvatarId;
+  }): { profile: Profile; sessionToken: string } {
+    const email = normalizeEmail(input.email);
+    const existing = Object.values(this.db.profiles).find((p) => p.email && normalizeEmail(p.email) === email);
+    if (existing) {
+      throw new Error('EMAIL_EXISTS');
+    }
+    const id = crypto.randomUUID();
+    const sessionToken = generateToken();
+    const passwordSalt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = hashPassword(input.password, passwordSalt);
+    const stored: StoredProfile = {
+      id,
+      displayName: input.displayName.trim().slice(0, 32),
+      email,
+      avatarId: input.avatarId,
+      createdAt: new Date().toISOString(),
+      soundEnabled: true,
+      notificationsEnabled: true,
+      drawingAlertsEnabled: true,
+      loveYouAlertsEnabled: true,
+      missYouAlertsEnabled: true,
+      hapticsEnabled: true,
+      widgetShowPreviewOnLock: false,
+      widgetShowPartnerNameOnLock: false,
+      dailyTaskRemindersEnabled: true,
+      dailyTaskReminderTime: '20:00',
+      theme: 'dark',
+      tokenHash: sha256(sessionToken),
+      passwordSalt,
+      passwordHash,
+    };
+    this.db.profiles[id] = stored;
+    this.scheduleSave();
+    return { profile: this.toPublicProfile(stored), sessionToken };
+  }
+
+  public loginWithEmail(input: {
+    email: string;
+    password: string;
+  }): { profile: Profile; sessionToken: string } | null {
+    const email = normalizeEmail(input.email);
+    const found = Object.values(this.db.profiles).find((p) => p.email && normalizeEmail(p.email) === email);
+    if (!found || !found.passwordHash || !found.passwordSalt) {
+      return null;
+    }
+    const candidateHash = hashPassword(input.password, found.passwordSalt);
+    if (!safeEqualHex(found.passwordHash, candidateHash)) {
+      return null;
+    }
+    const sessionToken = generateToken();
+    found.tokenHash = sha256(sessionToken);
+    this.scheduleSave();
+    return { profile: this.toPublicProfile(found), sessionToken };
   }
 
   public getProfileByToken(token: string | undefined): Profile | null {

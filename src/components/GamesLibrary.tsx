@@ -52,7 +52,7 @@ export function GamesLibrary({ dashboard, onStartGame, onToggleFavourite, onSurp
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1.5">
-          <p className="text-xs text-[var(--text-muted)]">20 handcrafted games · No AI required</p>
+          <p className="text-xs text-[var(--text-muted)]">20 games for two</p>
           <h1 className="font-display text-3xl sm:text-4xl text-[var(--text-primary)] tracking-tight">
             Game Library
           </h1>
@@ -179,7 +179,7 @@ export function GamesLibrary({ dashboard, onStartGame, onToggleFavourite, onSurp
 
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3.5 text-xs">
                   <span className="text-[var(--text-muted)]">
-                    {game.turnBased ? 'Turn-based' : 'Simultaneous'} · {game.roundsDefault} rounds
+                    {game.turnBased ? 'Turns' : 'Together'} · {game.roundsDefault} rounds
                   </span>
                   <button
                     type="button"

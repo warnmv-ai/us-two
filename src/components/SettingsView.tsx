@@ -115,9 +115,10 @@ export function SettingsView({
         onNotify('Private space deleted.');
       } else if (confirmAction === 'delete-account') {
         await apiRequest('/api/profile', { method: 'DELETE' });
+        await signOutFirebase();
         setMemorySessionToken(null);
         onDashboardChange(null);
-        onNotify('Identity and session removed.');
+        onNotify('Account deleted.');
       }
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -189,7 +190,12 @@ export function SettingsView({
 
       {/* Profile */}
       <section className="glass-panel rounded-3xl p-6 space-y-5">
-        <h2 className="font-display text-xl text-[var(--text-primary)]">Profile</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-xl text-[var(--text-primary)]">Profile</h2>
+          {profile.email && (
+            <span className="text-xs text-[var(--text-muted)] truncate">{profile.email}</span>
+          )}
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
@@ -200,7 +206,14 @@ export function SettingsView({
           />
           <button
             type="button"
-            onClick={() => patchProfile({ displayName: name.trim() }, 'Display name saved.')}
+            onClick={() => {
+              const trimmed = name.trim();
+              if (!trimmed) {
+                onNotify('Display name cannot be empty.', 'error');
+                return;
+              }
+              patchProfile({ displayName: trimmed }, 'Display name saved.');
+            }}
             className="btn-primary min-h-[46px] rounded-2xl px-6 text-sm font-semibold whitespace-nowrap"
           >
             Save name
@@ -229,7 +242,7 @@ export function SettingsView({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <h2 className="font-display text-xl text-[var(--text-primary)]">Invite your partner</h2>
-              <p className="text-xs text-[var(--text-secondary)]">Single-use 24-hour code locked immediately upon joining.</p>
+              <p className="text-xs text-[var(--text-secondary)]">Single-use code valid for 24 hours.</p>
             </div>
             <button
               type="button"
@@ -333,7 +346,7 @@ export function SettingsView({
             <Heart className="h-5 w-5 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-medium text-[var(--text-primary)]">Love You alerts</div>
-              <div className="text-xs text-[var(--text-muted)]">Independent push & in-app alert toggle</div>
+              <div className="text-xs text-[var(--text-muted)]">Push and in-app alerts</div>
             </div>
           </div>
           <button
@@ -350,7 +363,7 @@ export function SettingsView({
             <Sparkles className="h-5 w-5 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-medium text-[var(--text-primary)]">Miss You alerts</div>
-              <div className="text-xs text-[var(--text-muted)]">Independent push & in-app alert toggle</div>
+              <div className="text-xs text-[var(--text-muted)]">Push and in-app alerts</div>
             </div>
           </div>
           <button
@@ -392,8 +405,8 @@ export function SettingsView({
           <div className="flex items-center gap-3 min-w-0">
             <Vibrate className="h-5 w-5 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
-              <div className="text-sm font-medium text-[var(--text-primary)]">In-app haptic feedback</div>
-              <div className="text-xs text-[var(--text-muted)]">Subtle pulses on Love You & Miss You (respects OS/DND settings)</div>
+              <div className="text-sm font-medium text-[var(--text-primary)]">Haptic feedback</div>
+              <div className="text-xs text-[var(--text-muted)]">Gentle vibration on quick actions</div>
             </div>
           </div>
           <button
@@ -414,7 +427,7 @@ export function SettingsView({
             <EyeOff className="h-5 w-5 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-medium text-[var(--text-primary)]">Drawing preview on lock screen</div>
-              <div className="text-xs text-[var(--text-muted)]">Hidden by default on supported Android & iOS lock-screen widgets</div>
+              <div className="text-xs text-[var(--text-muted)]">Show latest sketch on lock screen</div>
             </div>
           </div>
           <button
@@ -431,7 +444,7 @@ export function SettingsView({
             <EyeOff className="h-5 w-5 text-[var(--accent)] shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-medium text-[var(--text-primary)]">Partner name on lock screen</div>
-              <div className="text-xs text-[var(--text-muted)]">Mask partner name & preview text in locked widgets and notifications</div>
+              <div className="text-xs text-[var(--text-muted)]">Show sender name in notifications</div>
             </div>
           </div>
           <button
@@ -469,12 +482,9 @@ export function SettingsView({
           <div className="flex items-start gap-3">
             <Link2 className="h-5 w-5 text-[var(--accent)] shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h2 className="font-display text-xl text-[var(--text-primary)]">Google account linking & recovery</h2>
+              <h2 className="font-display text-xl text-[var(--text-primary)]">Linked Google account</h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                Optionally link Google to recover your private space on a new device without losing your partner connection or creating a duplicate profile. Accounts are never merged automatically on conflict.
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Note for iOS App Store builds: Apple requires offering Sign in with Apple alongside third-party sign-in providers.
+                Optionally link Google to keep your account connected.
               </p>
             </div>
           </div>
@@ -484,7 +494,7 @@ export function SettingsView({
           <div className="text-xs text-[var(--text-secondary)]">
             {profile.googleLinkedEmail
               ? `Linked to ${profile.googleLinkedEmail}`
-              : 'Currently using anonymous private identity (optional recovery code still active)'}
+              : 'Not linked'}
           </div>
           <button
             type="button"
@@ -492,7 +502,7 @@ export function SettingsView({
             onClick={handleLinkGoogle}
             className="btn-primary min-h-[42px] rounded-2xl px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
           >
-            {googleBusy ? 'Connecting...' : profile.googleLinkedEmail ? 'Switch Google account' : 'Link Google account'}
+            {googleBusy ? 'Connecting...' : profile.googleLinkedEmail ? 'Switch Google account' : 'Link Google'}
           </button>
         </div>
 
@@ -508,9 +518,9 @@ export function SettingsView({
         <div className="flex items-start gap-3">
           <Lock className="h-5 w-5 text-[var(--accent)] shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h2 className="font-display text-xl text-[var(--text-primary)]">Optional note & memory encryption</h2>
+            <h2 className="font-display text-xl text-[var(--text-primary)]">Note encryption</h2>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Uses browser Web Crypto (AES-256-GCM + PBKDF2). Your passphrase never leaves your device. Losing it means encrypted entries cannot be recovered.
+              Optional shared passphrase to encrypt private notes on this device.
             </p>
           </div>
         </div>
@@ -553,9 +563,9 @@ export function SettingsView({
         <div className="flex items-start gap-3">
           <Shield className="h-5 w-5 text-[var(--accent)] shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h2 className="font-display text-xl text-[var(--text-primary)]">Data & deletion controls</h2>
+            <h2 className="font-display text-xl text-[var(--text-primary)]">Account & data</h2>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Game history, notes, drawings, and memories belong strictly to your two-partner space. Voice clues in Guess the Song are cleared automatically when moving to the next round.
+              Export or remove your data anytime.
             </p>
           </div>
         </div>
@@ -565,10 +575,10 @@ export function SettingsView({
             <Download className="h-3.5 w-3.5" /> Export data
           </button>
           <button type="button" onClick={handleRevokeSessions} className="btn-glass inline-flex min-h-[42px] items-center gap-2 rounded-2xl px-4 text-xs font-medium">
-            <LogOut className="h-3.5 w-3.5" /> Revoke sessions & alerts
+            <LogOut className="h-3.5 w-3.5" /> Log out
           </button>
           <button type="button" onClick={() => setConfirmAction('delete-history')} className="btn-glass inline-flex min-h-[42px] items-center gap-2 rounded-2xl px-4 text-xs font-medium">
-            <Trash2 className="h-3.5 w-3.5" /> Delete game history
+            <Trash2 className="h-3.5 w-3.5" /> Clear game history
           </button>
           {relationship && (
             <button type="button" onClick={() => setConfirmAction('leave')} className="btn-glass inline-flex min-h-[42px] items-center gap-2 rounded-2xl px-4 text-xs font-medium">
@@ -581,7 +591,7 @@ export function SettingsView({
             </button>
           )}
           <button type="button" onClick={() => setConfirmAction('delete-account')} className="btn-glass inline-flex min-h-[42px] items-center gap-2 rounded-2xl px-4 text-xs font-medium text-rose-400">
-            Delete my identity
+            Delete account
           </button>
         </div>
       </section>

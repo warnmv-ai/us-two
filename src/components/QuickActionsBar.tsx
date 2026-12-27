@@ -83,7 +83,7 @@ export function QuickActionsBar({
         <div className="space-y-1 min-w-0">
           <div className="text-xs text-[var(--text-muted)]">Quick reminders</div>
           <p className="text-sm text-[var(--text-secondary)]">
-            Send a gentle tap straight to {partnerName ?? 'your partner'} — mirrored on widgets when installed.
+            Send a gentle tap straight to {partnerName ?? 'your partner'}.
           </p>
         </div>
 

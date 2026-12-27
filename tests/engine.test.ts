@@ -208,4 +208,51 @@ test('daily connection supports curated tasks, custom tasks, gentle skips, and s
   }
 });
 
+test('supports email/password signup, login, duplicate checks, and never leaks hashes', () => {
+  const { store, cleanup } = createTempStore();
+  try {
+    const signup = store.signUpWithEmail({
+      displayName: 'Maya',
+      email: 'Maya@Example.com',
+      password: 'secret-password-123',
+      avatarId: 'rose-pebble',
+    });
+    assert.equal(signup.profile.email, 'maya@example.com');
+    assert.equal('passwordHash' in signup.profile, false);
+    assert.equal('passwordSalt' in signup.profile, false);
+    assert.ok(store.getProfileByToken(signup.sessionToken));
+
+    // Duplicate email (case-insensitive) must be rejected
+    assert.throws(
+      () =>
+        store.signUpWithEmail({
+          displayName: 'Other',
+          email: 'maya@example.com',
+          password: 'another-password-456',
+          avatarId: 'pearl-moon',
+        }),
+      /EMAIL_EXISTS/,
+    );
+
+    // Wrong password must fail
+    assert.equal(
+      store.loginWithEmail({ email: 'maya@example.com', password: 'wrong-password' }),
+      null,
+    );
+
+    // Valid login succeeds and rotates session token
+    const login = store.loginWithEmail({
+      email: 'MAYA@example.com',
+      password: 'secret-password-123',
+    });
+    assert.ok(login);
+    assert.equal(login!.profile.id, signup.profile.id);
+    assert.equal(store.getProfileByToken(signup.sessionToken), null);
+    assert.ok(store.getProfileByToken(login!.sessionToken));
+  } finally {
+    cleanup();
+  }
+});
+
+
 

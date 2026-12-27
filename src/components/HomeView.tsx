@@ -129,7 +129,7 @@ export function HomeView({
               {greeting}, {profile.displayName}.
             </h1>
             <p className="text-sm sm:text-[15px] text-[var(--text-secondary)]">
-              Your private world, together. Strengthen your bond with daily connection tasks, heartfelt conversations, games, and live sketches.
+              Your private world, together.
             </p>
           </div>
 
@@ -295,7 +295,7 @@ export function HomeView({
           {daily && (
             <section className="glass-panel rounded-3xl p-6 space-y-4 flex-1 flex flex-col justify-between">
               <div className="space-y-2">
-                <div className="text-xs text-[var(--text-muted)]">Question of the day · {daily.dateKey}</div>
+                <div className="text-xs text-[var(--text-muted)]">Question of the day</div>
                 <h2 className="font-display text-xl sm:text-2xl leading-snug text-[var(--text-primary)]">
                   {daily.question.prompt}
                 </h2>

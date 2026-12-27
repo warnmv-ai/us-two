@@ -167,13 +167,11 @@ export async function onForegroundPush(
  */
 export async function testFirestoreConnection(): Promise<boolean> {
   if (!isFirebaseEnabled) return false;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+  } catch {
     return false;
   }
 }

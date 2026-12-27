@@ -249,6 +249,12 @@ export default function App() {
               window.history.replaceState({}, '', '/');
             }
           }}
+          onLoggedOut={() => {
+            setDashboard(null);
+            setActiveRoom(null);
+            setNav('home');
+            setE2eePassphrase('');
+          }}
           onNotify={notify}
         />
         <ToastBanner toast={toast} />
@@ -423,7 +429,14 @@ export default function App() {
                   onThemeChange={setTheme}
                   e2eePassphrase={e2eePassphrase}
                   onE2eePassphraseChange={setE2eePassphrase}
-                  onDashboardChange={setDashboard}
+                  onDashboardChange={(d) => {
+                    if (!d) {
+                      setActiveRoom(null);
+                      setNav('home');
+                      setE2eePassphrase('');
+                    }
+                    setDashboard(d);
+                  }}
                   onNotify={notify}
                 />
               )}
@@ -462,11 +475,11 @@ export default function App() {
         })}
       </nav>
 
-      {/* Honest Offline Connectivity Indicator */}
-      {(!isOnline || !connected) && (
+      {/* Honest Offline Indicator */}
+      {!isOnline && (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 z-50 glass-panel-strong flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs text-[var(--text-primary)] max-w-[calc(100vw-2rem)]">
           <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span className="truncate">{!isOnline ? 'Offline — Live sync paused' : 'Reconnecting live sync...'}</span>
+          <span className="truncate">Offline — live sync paused</span>
         </div>
       )}
 

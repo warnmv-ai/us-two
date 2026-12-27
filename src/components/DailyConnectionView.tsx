@@ -167,15 +167,12 @@ export function DailyConnectionView({
     <div className="space-y-7">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1.5">
-          <p className="text-xs text-[var(--text-muted)]">
-            Shared relationship journey · {dailyConnection.dateKey}
-          </p>
+        <div className="space-y-1">
           <h1 className="font-display text-3xl sm:text-4xl tracking-tight text-[var(--text-primary)]">
             Daily Connection
           </h1>
-          <p className="text-sm text-[var(--text-secondary)] max-w-xl">
-            Small, meaningful habits that keep you two close. Every sensitive prompt is always optional — move at a pace that feels safe for both of you.
+          <p className="text-sm text-[var(--text-secondary)]">
+            Small daily habits to stay close.
           </p>
         </div>
 

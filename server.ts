@@ -52,18 +52,28 @@ function extractToken(req: Request): string | undefined {
   return cookies[COOKIE_NAME];
 }
 
-function setSessionCookie(res: Response, token: string) {
+function isHttpsRequest(req: Request): boolean {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return req.secure || proto === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string) {
+  const secure = isHttpsRequest(req);
+  const flags = secure
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned'
+    : 'HttpOnly; SameSite=Lax';
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${60 * 60 * 24 * 180}; HttpOnly; Secure; SameSite=None; Partitioned`,
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${60 * 60 * 24 * 180}; ${flags}`,
   );
 }
 
-function clearSessionCookie(res: Response) {
-  res.setHeader(
-    'Set-Cookie',
-    `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`,
-  );
+function clearSessionCookie(req: Request, res: Response) {
+  const secure = isHttpsRequest(req);
+  const flags = secure
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned'
+    : 'HttpOnly; SameSite=Lax';
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; Max-Age=0; ${flags}`);
 }
 
 // Verify same-origin on cookie-only state-changing requests
@@ -186,6 +196,80 @@ app.get('/api/me', (req: AuthedRequest, res) => {
   return res.json({ authenticated: true, dashboard: store.getDashboard(profile.id) });
 });
 
+// Dedicated rate limiter for authentication routes
+const authBuckets = new Map<string, { count: number; resetAt: number }>();
+function checkAuthRateLimit(req: Request, res: Response): boolean {
+  const key = req.ip || 'local';
+  const now = Date.now();
+  const bucket = authBuckets.get(key);
+  if (!bucket || bucket.resetAt < now) {
+    authBuckets.set(key, { count: 1, resetAt: now + 15 * 60_000 });
+    return true;
+  }
+  bucket.count += 1;
+  if (bucket.count > 20) {
+    res.status(429).json({ error: 'Too many attempts. Try again in a few minutes.' });
+    return false;
+  }
+  return true;
+}
+
+app.post('/api/auth/signup', (req, res) => {
+  if (!checkAuthRateLimit(req, res)) return;
+  const parsed = z.object({
+    displayName: z.string().trim().min(1).max(32),
+    email: z.string().trim().email().max(128),
+    password: z.string().min(8).max(128),
+    avatarId: avatarEnum.default('rose-pebble'),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Enter your name, a valid email, and a password (8+ characters).' });
+  }
+  try {
+    const { profile, sessionToken } = store.signUpWithEmail({
+      displayName: parsed.data.displayName,
+      email: parsed.data.email,
+      password: parsed.data.password,
+      avatarId: parsed.data.avatarId as AvatarId,
+    });
+    setSessionCookie(req, res, sessionToken);
+    return res.status(201).json({
+      profile,
+      sessionToken,
+      dashboard: store.getDashboard(profile.id),
+    });
+  } catch (err) {
+    if ((err as Error).message === 'EMAIL_EXISTS') {
+      return res.status(409).json({ error: 'An account with this email already exists. Log in instead.' });
+    }
+    return res.status(400).json({ error: 'Could not create account.' });
+  }
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (!checkAuthRateLimit(req, res)) return;
+  const parsed = z.object({
+    email: z.string().trim().email().max(128),
+    password: z.string().min(1).max(128),
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Enter a valid email and password.' });
+  }
+  const result = store.loginWithEmail({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+  if (!result) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  setSessionCookie(req, res, result.sessionToken);
+  return res.json({
+    profile: result.profile,
+    sessionToken: result.sessionToken,
+    dashboard: store.getDashboard(result.profile.id),
+  });
+});
+
 app.post('/api/auth/anonymous', (req, res) => {
   const parsed = z.object({
     displayName: z.string().trim().min(1).max(32),
@@ -197,7 +281,7 @@ app.post('/api/auth/anonymous', (req, res) => {
     displayName: parsed.data.displayName,
     avatarId: parsed.data.avatarId as AvatarId,
   });
-  setSessionCookie(res, sessionToken);
+  setSessionCookie(req, res, sessionToken);
   res.status(201).json({
     profile,
     sessionToken,
@@ -207,11 +291,12 @@ app.post('/api/auth/anonymous', (req, res) => {
 });
 
 app.post('/api/auth/recover', (req, res) => {
+  if (!checkAuthRateLimit(req, res)) return;
   const parsed = z.object({ recoveryCode: z.string().trim().min(8).max(40) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Enter a valid recovery code.' });
   const recovered = store.recoverProfile(parsed.data.recoveryCode);
   if (!recovered) return res.status(404).json({ error: 'Recovery code not recognized.' });
-  setSessionCookie(res, recovered.sessionToken);
+  setSessionCookie(req, res, recovered.sessionToken);
   res.json({
     profile: recovered.profile,
     sessionToken: recovered.sessionToken,
@@ -250,14 +335,14 @@ app.patch('/api/profile', requireAuth, (req: AuthedRequest, res) => {
 
 app.post('/api/auth/logout', requireAuth, (req: AuthedRequest, res) => {
   store.revokeSession(req.user!.id);
-  clearSessionCookie(res);
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 
 app.delete('/api/profile', requireAuth, (req: AuthedRequest, res) => {
   const rel = store.findRelationshipForUser(req.user!.id);
   store.deleteIdentity(req.user!.id);
-  clearSessionCookie(res);
+  clearSessionCookie(req, res);
   if (rel) broadcastRelationshipUpdate(rel.id);
   res.json({ ok: true });
 });

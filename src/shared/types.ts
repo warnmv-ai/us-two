@@ -37,6 +37,7 @@ export type RoomState =
 export interface Profile {
   id: string;
   displayName: string;
+  email?: string;
   avatarId: AvatarId;
   createdAt: string;
   soundEnabled: boolean;
